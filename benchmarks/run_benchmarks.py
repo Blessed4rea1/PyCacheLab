@@ -1,4 +1,7 @@
-﻿import time
+﻿
+import csv
+import time
+from pathlib import Path
 from statistics import median
 
 from src.set_associative_cache import SetAssociativeCache
@@ -17,6 +20,10 @@ TRIALS = 7
 WARMUP_ROUNDS = 1
 TIMED_ROUNDS = 1000
 
+PROJECT_ROOT = Path(__file__).resolve().parents[1]
+RESULTS_DIR = PROJECT_ROOT / "results"
+CSV_FILE = RESULTS_DIR / "benchmark_results.csv"
+
 
 def create_cache(associativity):
     number_of_sets = TOTAL_LINES // associativity
@@ -29,7 +36,6 @@ def create_cache(associativity):
 
 
 def benchmark_cache(addresses, associativity):
-    # First, collect deterministic hit and miss statistics.
     statistics_cache = create_cache(associativity)
 
     for address in addresses:
@@ -37,13 +43,11 @@ def benchmark_cache(addresses, associativity):
 
     total = statistics_cache.hits + statistics_cache.misses
 
-    # Then perform repeated timing trials.
     timings = []
 
     for _ in range(TRIALS):
         cache = create_cache(associativity)
 
-        # Warm up the cache before measuring.
         for _ in range(WARMUP_ROUNDS):
             for address in addresses:
                 cache.access(address)
@@ -83,6 +87,8 @@ def run_experiment(workload_name, addresses):
         f"{'Median ns/access':<20}"
     )
 
+    results = []
+
     for associativity in CONFIGURATIONS:
         result = benchmark_cache(addresses, associativity)
 
@@ -94,6 +100,34 @@ def run_experiment(workload_name, addresses):
             f"{result['miss_rate']:<15.2%}"
             f"{result['median_ns_per_access']:<20.2f}"
         )
+
+        results.append({
+            "workload": workload_name,
+            **result
+        })
+
+    return results
+
+
+def save_results(results):
+    RESULTS_DIR.mkdir(parents=True, exist_ok=True)
+
+    fieldnames = [
+        "workload",
+        "associativity",
+        "hits",
+        "misses",
+        "hit_rate",
+        "miss_rate",
+        "median_ns_per_access"
+    ]
+
+    with CSV_FILE.open("w", newline="", encoding="utf-8") as file:
+        writer = csv.DictWriter(file, fieldnames=fieldnames)
+        writer.writeheader()
+        writer.writerows(results)
+
+    print(f"\nBenchmark results saved to: {CSV_FILE}")
 
 
 def main():
@@ -110,8 +144,12 @@ def main():
     print(f"Timing trials: {TRIALS}")
     print(f"Timed repetitions per trial: {TIMED_ROUNDS}")
 
+    all_results = []
+
     for name, addresses in workloads.items():
-        run_experiment(name, addresses)
+        all_results.extend(run_experiment(name, addresses))
+
+    save_results(all_results)
 
 
 if __name__ == "__main__":
