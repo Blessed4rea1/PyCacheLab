@@ -1,0 +1,118 @@
+﻿import time
+from statistics import median
+
+from src.set_associative_cache import SetAssociativeCache
+from benchmarks.workloads import (
+    sequential_workload,
+    repeated_workload,
+    conflict_workload
+)
+
+
+TOTAL_LINES = 8
+BLOCK_SIZE = 16
+CONFIGURATIONS = [1, 2, 4, 8]
+
+TRIALS = 7
+WARMUP_ROUNDS = 1
+TIMED_ROUNDS = 1000
+
+
+def create_cache(associativity):
+    number_of_sets = TOTAL_LINES // associativity
+
+    return SetAssociativeCache(
+        number_of_sets=number_of_sets,
+        associativity=associativity,
+        block_size=BLOCK_SIZE
+    )
+
+
+def benchmark_cache(addresses, associativity):
+    # First, collect deterministic hit and miss statistics.
+    statistics_cache = create_cache(associativity)
+
+    for address in addresses:
+        statistics_cache.access(address)
+
+    total = statistics_cache.hits + statistics_cache.misses
+
+    # Then perform repeated timing trials.
+    timings = []
+
+    for _ in range(TRIALS):
+        cache = create_cache(associativity)
+
+        # Warm up the cache before measuring.
+        for _ in range(WARMUP_ROUNDS):
+            for address in addresses:
+                cache.access(address)
+
+        start = time.perf_counter_ns()
+
+        for _ in range(TIMED_ROUNDS):
+            for address in addresses:
+                cache.access(address)
+
+        elapsed = time.perf_counter_ns() - start
+
+        operations = TIMED_ROUNDS * len(addresses)
+        timings.append(elapsed / operations)
+
+    return {
+        "associativity": associativity,
+        "hits": statistics_cache.hits,
+        "misses": statistics_cache.misses,
+        "hit_rate": statistics_cache.hit_rate(),
+        "miss_rate": (
+            statistics_cache.misses / total if total else 0.0
+        ),
+        "median_ns_per_access": median(timings)
+    }
+
+
+def run_experiment(workload_name, addresses):
+    print()
+    print("=" * 85)
+    print(f"WORKLOAD: {workload_name}")
+    print("=" * 85)
+
+    print(
+        f"{'Ways':<10}{'Hits':<10}{'Misses':<10}"
+        f"{'Hit Rate':<15}{'Miss Rate':<15}"
+        f"{'Median ns/access':<20}"
+    )
+
+    for associativity in CONFIGURATIONS:
+        result = benchmark_cache(addresses, associativity)
+
+        print(
+            f"{result['associativity']:<10}"
+            f"{result['hits']:<10}"
+            f"{result['misses']:<10}"
+            f"{result['hit_rate']:<15.2%}"
+            f"{result['miss_rate']:<15.2%}"
+            f"{result['median_ns_per_access']:<20.2f}"
+        )
+
+
+def main():
+    workloads = {
+        "Sequential": sequential_workload(64, BLOCK_SIZE),
+        "Repeated": repeated_workload(256, 4, BLOCK_SIZE),
+        "Conflict": conflict_workload(64, TOTAL_LINES, BLOCK_SIZE)
+    }
+
+    print("CACHE PERFORMANCE BENCHMARK")
+    print(f"Total cache lines: {TOTAL_LINES}")
+    print(f"Block size: {BLOCK_SIZE} bytes")
+    print("Replacement policy: LRU")
+    print(f"Timing trials: {TRIALS}")
+    print(f"Timed repetitions per trial: {TIMED_ROUNDS}")
+
+    for name, addresses in workloads.items():
+        run_experiment(name, addresses)
+
+
+if __name__ == "__main__":
+    main()
