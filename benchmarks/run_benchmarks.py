@@ -15,6 +15,8 @@ from benchmarks.workloads import (
 TOTAL_LINES = 8
 BLOCK_SIZE = 16
 CONFIGURATIONS = [1, 2, 4, 8]
+REPLACEMENT_POLICIES = ["LRU", "FIFO", "RANDOM"]
+RANDOM_SEED = 42
 
 TRIALS = 7
 WARMUP_ROUNDS = 1
@@ -25,18 +27,22 @@ RESULTS_DIR = PROJECT_ROOT / "results"
 CSV_FILE = RESULTS_DIR / "benchmark_results.csv"
 
 
-def create_cache(associativity):
+def create_cache(associativity, replacement_policy):
     number_of_sets = TOTAL_LINES // associativity
 
     return SetAssociativeCache(
         number_of_sets=number_of_sets,
         associativity=associativity,
-        block_size=BLOCK_SIZE
+        block_size=BLOCK_SIZE,
+        replacement_policy=replacement_policy,
+        random_seed=RANDOM_SEED
     )
 
 
-def benchmark_cache(addresses, associativity):
-    statistics_cache = create_cache(associativity)
+def benchmark_cache(addresses, associativity, replacement_policy):
+    statistics_cache = create_cache(
+        associativity, replacement_policy
+    )
 
     for address in addresses:
         statistics_cache.access(address)
@@ -46,7 +52,7 @@ def benchmark_cache(addresses, associativity):
     timings = []
 
     for _ in range(TRIALS):
-        cache = create_cache(associativity)
+        cache = create_cache(associativity, replacement_policy)
 
         for _ in range(WARMUP_ROUNDS):
             for address in addresses:
@@ -64,6 +70,7 @@ def benchmark_cache(addresses, associativity):
         timings.append(elapsed / operations)
 
     return {
+        "replacement_policy": replacement_policy,
         "associativity": associativity,
         "hits": statistics_cache.hits,
         "misses": statistics_cache.misses,
@@ -76,35 +83,43 @@ def benchmark_cache(addresses, associativity):
 
 
 def run_experiment(workload_name, addresses):
-    print()
-    print("=" * 85)
-    print(f"WORKLOAD: {workload_name}")
-    print("=" * 85)
-
-    print(
-        f"{'Ways':<10}{'Hits':<10}{'Misses':<10}"
-        f"{'Hit Rate':<15}{'Miss Rate':<15}"
-        f"{'Median ns/access':<20}"
-    )
-
     results = []
 
-    for associativity in CONFIGURATIONS:
-        result = benchmark_cache(addresses, associativity)
+    print()
+    print("=" * 100)
+    print(f"WORKLOAD: {workload_name}")
+    print("=" * 100)
+
+    for policy in REPLACEMENT_POLICIES:
+        print()
+        print(f"REPLACEMENT POLICY: {policy}")
 
         print(
-            f"{result['associativity']:<10}"
-            f"{result['hits']:<10}"
-            f"{result['misses']:<10}"
-            f"{result['hit_rate']:<15.2%}"
-            f"{result['miss_rate']:<15.2%}"
-            f"{result['median_ns_per_access']:<20.2f}"
+            f"{'Ways':<10}{'Hits':<10}{'Misses':<10}"
+            f"{'Hit Rate':<15}{'Miss Rate':<15}"
+            f"{'Median ns/access':<20}"
         )
 
-        results.append({
-            "workload": workload_name,
-            **result
-        })
+        for associativity in CONFIGURATIONS:
+            result = benchmark_cache(
+                addresses,
+                associativity,
+                policy
+            )
+
+            print(
+                f"{result['associativity']:<10}"
+                f"{result['hits']:<10}"
+                f"{result['misses']:<10}"
+                f"{result['hit_rate']:<15.2%}"
+                f"{result['miss_rate']:<15.2%}"
+                f"{result['median_ns_per_access']:<20.2f}"
+            )
+
+            results.append({
+                "workload": workload_name,
+                **result
+            })
 
     return results
 
@@ -114,6 +129,7 @@ def save_results(results):
 
     fieldnames = [
         "workload",
+        "replacement_policy",
         "associativity",
         "hits",
         "misses",
@@ -128,6 +144,7 @@ def save_results(results):
         writer.writerows(results)
 
     print(f"\nBenchmark results saved to: {CSV_FILE}")
+    print(f"Total configurations recorded: {len(results)}")
 
 
 def main():
@@ -137,11 +154,14 @@ def main():
         "Conflict": conflict_workload(64, TOTAL_LINES, BLOCK_SIZE)
     }
 
-    print("CACHE PERFORMANCE BENCHMARK")
+    print("CACHE REPLACEMENT POLICY COMPARISON")
     print(f"Total cache lines: {TOTAL_LINES}")
     print(f"Block size: {BLOCK_SIZE} bytes")
-    print("Replacement policy: LRU")
+    print(f"Replacement policies: {', '.join(REPLACEMENT_POLICIES)}")
+    print(f"Associativity levels: {CONFIGURATIONS}")
+    print(f"Random seed: {RANDOM_SEED}")
     print(f"Timing trials: {TRIALS}")
+    print(f"Warm-up rounds: {WARMUP_ROUNDS}")
     print(f"Timed repetitions per trial: {TIMED_ROUNDS}")
 
     all_results = []

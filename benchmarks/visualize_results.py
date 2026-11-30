@@ -1,3 +1,4 @@
+
 import csv
 from pathlib import Path
 
@@ -12,6 +13,8 @@ CSV_FILE = PROJECT_ROOT / "results" / "benchmark_results.csv"
 OUTPUT_DIR = PROJECT_ROOT / "results" / "plots"
 
 WORKLOAD_ORDER = ["Sequential", "Repeated", "Conflict"]
+POLICY_ORDER = ["LRU", "FIFO", "RANDOM"]
+ASSOCIATIVITY_ORDER = [1, 2, 4, 8]
 
 
 def load_results():
@@ -26,40 +29,65 @@ def load_results():
     if not rows:
         raise ValueError("The benchmark CSV contains no results.")
 
+    required_fields = {
+        "workload",
+        "replacement_policy",
+        "associativity",
+        "hit_rate",
+        "miss_rate",
+        "median_ns_per_access"
+    }
+
+    if not required_fields.issubset(rows[0].keys()):
+        raise ValueError(
+            "The CSV does not contain all required benchmark fields."
+        )
+
     return rows
 
 
-def create_chart(rows, metric, ylabel, title, filename, percentage=False):
-    workloads = [
-        name for name in WORKLOAD_ORDER
-        if any(row["workload"] == name for row in rows)
+def create_chart(rows, metric, ylabel, title, filename,
+                 percentage=False):
+    results = {}
+
+    for row in rows:
+        key = (
+            row["workload"],
+            row["replacement_policy"],
+            int(row["associativity"])
+        )
+
+        if key in results:
+            raise ValueError(f"Duplicate benchmark result: {key}")
+
+        results[key] = float(row[metric])
+
+    categories = [
+        (workload, ways)
+        for workload in WORKLOAD_ORDER
+        for ways in ASSOCIATIVITY_ORDER
     ]
 
-    associativities = sorted({
-        int(row["associativity"]) for row in rows
-    })
+    for workload, ways in categories:
+        for policy in POLICY_ORDER:
+            key = (workload, policy, ways)
 
-    x_positions = list(range(len(associativities)))
-    bar_width = 0.8 / len(workloads)
-
-    figure, axis = plt.subplots(figsize=(10, 6))
-
-    for workload_index, workload in enumerate(workloads):
-        values = []
-
-        for ways in associativities:
-            matching_rows = [
-                row for row in rows
-                if row["workload"] == workload
-                and int(row["associativity"]) == ways
-            ]
-
-            if not matching_rows:
+            if key not in results:
                 raise ValueError(
-                    f"Missing result: {workload}, {ways}-way"
+                    f"Missing benchmark result: "
+                    f"{workload}, {policy}, {ways}-way"
                 )
 
-            value = float(matching_rows[0][metric])
+    x_positions = list(range(len(categories)))
+    bar_width = 0.25
+
+    figure, axis = plt.subplots(figsize=(15, 7))
+
+    for policy_index, policy in enumerate(POLICY_ORDER):
+        values = []
+
+        for workload, ways in categories:
+            value = results[(workload, policy, ways)]
 
             if percentage:
                 value *= 100
@@ -67,32 +95,26 @@ def create_chart(rows, metric, ylabel, title, filename, percentage=False):
             values.append(value)
 
         offset = (
-            workload_index - (len(workloads) - 1) / 2
+            policy_index - (len(POLICY_ORDER) - 1) / 2
         ) * bar_width
 
-        bars = axis.bar(
+        axis.bar(
             [position + offset for position in x_positions],
             values,
             bar_width,
-            label=workload
+            label=policy
         )
 
-        axis.bar_label(
-            bars,
-            fmt="%.1f",
-            padding=3,
-            fontsize=8
-        )
+    labels = [
+        f"{workload}\n{ways}-way"
+        for workload, ways in categories
+    ]
 
-    axis.set_xticks(
-        x_positions,
-        [f"{ways}-way" for ways in associativities]
-    )
-
-    axis.set_xlabel("Cache Associativity")
+    axis.set_xticks(x_positions, labels)
+    axis.set_xlabel("Workload and Cache Associativity")
     axis.set_ylabel(ylabel)
     axis.set_title(title)
-    axis.legend(title="Workload")
+    axis.legend(title="Replacement Policy")
     axis.grid(axis="y", alpha=0.25)
     axis.set_axisbelow(True)
 
@@ -117,8 +139,8 @@ def main():
         rows,
         "hit_rate",
         "Hit Rate (%)",
-        "Cache Hit Rate by Associativity",
-        "hit_rate_comparison.png",
+        "Cache Hit Rate: LRU vs FIFO vs Random",
+        "replacement_policy_hit_rate.png",
         percentage=True
     )
 
@@ -126,8 +148,8 @@ def main():
         rows,
         "miss_rate",
         "Miss Rate (%)",
-        "Cache Miss Rate by Associativity",
-        "miss_rate_comparison.png",
+        "Cache Miss Rate: LRU vs FIFO vs Random",
+        "replacement_policy_miss_rate.png",
         percentage=True
     )
 
@@ -135,11 +157,11 @@ def main():
         rows,
         "median_ns_per_access",
         "Median Time per Access (ns)",
-        "Cache Access Time by Associativity",
-        "median_access_time.png"
+        "Cache Access Time: LRU vs FIFO vs Random",
+        "replacement_policy_access_time.png"
     )
 
-    print("\nAll benchmark charts generated successfully.")
+    print("\nAll replacement policy comparison charts generated successfully.")
 
 
 if __name__ == "__main__":
