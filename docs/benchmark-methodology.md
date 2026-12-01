@@ -113,3 +113,84 @@ python -m benchmarks.visualize_results
 ```
 
 The charts are saved in `results/plots/`.
+
+
+## Python vs C Cross-Language Benchmark
+
+### Objective
+
+Compare the execution performance of the Python and C implementations of the set-associative cache simulator using identical memory-access traces and cache configurations.
+
+The experiment evaluates software simulator throughput, not physical CPU cache latency.
+
+### Experimental Configuration
+
+| Parameter | Value |
+|---|---|
+| CPU | Intel Core i7-4500U @ 1.80 GHz |
+| RAM | 16 GB |
+| Operating system | Windows 10 (Build 19045) |
+| Python | 3.9.6 |
+| C compiler | GCC 16.2.0 (MSYS2 UCRT64) |
+| Compiler optimisation | -O2 |
+| Cache sets | 64 |
+| Associativity | 4 ways |
+| Block size | 64 bytes |
+| Memory accesses | 100,000 per workload |
+| Timed trials | 10 |
+| Warm-up runs | 1 |
+
+### Workloads
+
+Three deterministic traces were generated and supplied unchanged to both implementations.
+
+1. **Sequential:** Consecutive memory blocks.
+2. **Repeated:** Repeated access to a working set of 128 blocks.
+3. **Mixed locality:** 80% of accesses drawn from a 64-block hot working set, with the remaining 20% drawn from a broader 4096-block address space.
+
+### Measurement Methodology
+
+- Trace generation occurs outside the timed region.
+- Cache initialisation occurs outside the timed region.
+- Python execution is measured using `time.perf_counter_ns()`.
+- C execution is measured using Windows `QueryPerformanceCounter`.
+- C input parsing and process startup are excluded from the measured execution interval.
+- Each implementation processes the same trace and configuration.
+- Hit and miss counts are checked for functional equivalence.
+- Results are reported using the median of 10 timed trials.
+- LRU and FIFO policies are compared. RANDOM is excluded because the implementations use different random-number generators.
+
+### Results
+
+| Workload | Policy | Python/C Speedup |
+|---|---|---:|
+| Sequential | LRU | 48.96x |
+| Sequential | FIFO | 46.45x |
+| Repeated | LRU | 52.70x |
+| Repeated | FIFO | 43.89x |
+| Mixed locality | LRU | 39.35x |
+| Mixed locality | FIFO | 31.08x |
+
+The C implementation demonstrated higher measured execution throughput across all six workload and policy combinations.
+
+### Interpretation and Limitations
+
+These measurements compare two software implementations of the same cache simulation model. They do not measure physical CPU cache performance or establish hardware-level latency improvements.
+
+Results are specific to the tested hardware, compiler, optimisation settings, runtime environment and workload configurations.
+
+Operating-system scheduling, background processes, CPU frequency scaling and interpreter overhead may influence measurements.
+
+Further experiments should evaluate additional cache configurations, larger traces, and more hardware platforms.
+
+### Reproducibility
+
+The benchmark can be executed using:
+
+```bash
+py -3 benchmarks/cross_language/benchmark.py --accesses 100000 --trials 10
+```
+
+Results are written to:
+
+`benchmarks/cross_language/results.csv`

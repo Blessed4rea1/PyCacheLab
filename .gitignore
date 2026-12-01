@@ -9,3 +9,4 @@ venv/
 
 # Compiled C binaries
 /c_src/cache_sim.exe
+/c_src/cache_benchmark.exe
