@@ -6,3 +6,6 @@ venv/
 .pytest_cache/
 .vscode/
 .idea/
+
+# Compiled C binaries
+/c_src/cache_sim.exe
