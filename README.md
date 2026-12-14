@@ -1,5 +1,7 @@
 # PyCacheLab
 
+[![CI/CD](https://github.com/Blessed4rea1/PyCacheLab/actions/workflows/ci.yml/badge.svg?branch=master)](https://github.com/Blessed4rea1/PyCacheLab/actions/workflows/ci.yml)
+
 ### Exploring Computer Architecture Through Cache Simulation
 
 PyCacheLab is a Python-based computer engineering project investigating cache memory behaviour, address decoding, cache associativity, replacement algorithms and memory-access performance.
@@ -19,7 +21,8 @@ The project combines computer architecture concepts, software implementation, au
 - CSV benchmark data export
 - Automated benchmark visualisation
 - 38 automated unit tests
-- GitHub Actions continuous integration
+- GitHub Actions CI/CD pipeline (Python 3.9–3.12 matrix, C build, Docker image published to GHCR)
+- Multi-stage Dockerfile for reproducible, containerised test runs
 
 ## Benchmark Configuration
 
@@ -119,7 +122,7 @@ PyCacheLab/
 │
 └── .github/
     └── workflows/
-        └── tests.yml
+        └── ci.yml
 ```
 
 ## Getting Started
@@ -173,9 +176,29 @@ python -m unittest discover -s tests -v
 
 The project currently contains 38 automated tests.
 
-## Continuous Integration
+## Running with Docker
 
-GitHub Actions automatically runs the unit test suite when changes are pushed to the master branch or a pull request is opened against it.
+The multi-stage `Dockerfile` compiles the C simulator with GCC, then packages it with the Python code in a slim, non-root Python 3.12 image.
+
+```bash
+docker build -t pycachelab .
+docker run --rm pycachelab                                         # full test suite (Python + Python/C equivalence)
+docker run --rm pycachelab python -m benchmarks.run_benchmarks     # run benchmarks
+```
+
+Or pull the latest published image:
+
+```bash
+docker run --rm ghcr.io/blessed4rea1/pycachelab:latest
+```
+
+## CI/CD Pipeline
+
+The GitHub Actions workflow (`.github/workflows/ci.yml`) runs on every push and pull request to `master`:
+
+1. **Python unit tests** across a Python 3.9, 3.10, 3.11 and 3.12 matrix.
+2. **C build and equivalence tests**: compiles the C simulator with `-Wall -Wextra -Werror` and checks it produces identical results to the Python implementation.
+3. **Docker**: builds the image (with layer caching), runs the full test suite inside the container and, on pushes to `master`, publishes it to GitHub Container Registry tagged `latest` and with the commit SHA.
 
 ## Documentation
 
