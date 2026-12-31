@@ -1,14 +1,14 @@
 # syntax=docker/dockerfile:1
 
 # ---- Stage 1: compile the C cache simulator ----
-FROM gcc:14 AS c-build
+FROM gcc:15 AS c-build
 WORKDIR /build
 COPY c_src/ c_src/
 RUN gcc -std=c11 -O2 -Wall -Wextra -Werror \
         -o c_src/cache_sim.exe c_src/set_associative_cache.c
 
 # ---- Stage 2: slim Python runtime ----
-FROM python:3.12-slim AS runtime
+FROM python:3.15-slim AS runtime
 
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
