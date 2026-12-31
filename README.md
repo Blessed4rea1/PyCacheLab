@@ -236,3 +236,7 @@ An ongoing computer engineering project exploring cache architecture, memory sys
 ---
 
 **Repository:** [Blessed4rea1/PyCacheLab](https://github.com/Blessed4rea1/PyCacheLab)
+
+## License
+
+[MIT](LICENSE) © Abdiqafar Mohamoud
